@@ -1,17 +1,43 @@
 <!doctype html>
 <html lang="ko">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Hand pose estimation</title>
+<title>Tactile Glove</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#e9eff4;color:#102841;font:16px system-ui,sans-serif}main{max-width:680px;margin:auto;padding:22px;min-height:100dvh;display:flex;flex-direction:column;gap:16px}h1,p{margin:0}p{color:#405a71}canvas{display:block;width:100%;height:min(61dvh,560px);background:linear-gradient(#d4dfe9,#f7f9fb);border-radius:16px;touch-action:none}nav{display:flex;gap:10px}button{flex:1;border:0;border-radius:10px;min-height:50px;background:#183a59;color:white;font:inherit;font-weight:650}button:disabled{opacity:.45}
+:root{--bg:#e9eff4;--ink:#102841;--sub:#405a71;--card:#f7f9fb;--btn:#183a59;--pad:#dfe5eb;--padline:#b9c4cf}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0f1722;--ink:#e6edf4;--sub:#9fb2c4;--card:#172231;--btn:#2f6aa0;--pad:#223042;--padline:#3a4b60}}
+:root[data-theme="dark"]{--bg:#0f1722;--ink:#e6edf4;--sub:#9fb2c4;--card:#172231;--btn:#2f6aa0;--pad:#223042;--padline:#3a4b60}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
+main{max-width:1080px;margin:auto;padding:16px;display:grid;gap:14px;grid-template-columns:1fr}
+@media (min-width:900px){main{grid-template-columns:1.4fr 1fr}header,nav{grid-column:1/-1}}
+header h1{margin:0;font-size:22px}header p{margin:4px 0 0;color:var(--sub)}
+canvas{display:block;width:100%;height:min(62dvh,560px);background:linear-gradient(#d4dfe9,#f7f9fb);border-radius:16px;touch-action:none}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) canvas{background:linear-gradient(#1c2a3a,#2a3a4d)}}
+.stage{position:relative}#fx{position:absolute;inset:0;background:none;pointer-events:none}
+#full{position:absolute;top:10px;right:10px;flex:none;min-width:0;width:40px;min-height:40px;padding:0;border-radius:10px;display:grid;place-items:center;background:rgba(24,58,89,.75)}
+#full:focus-visible,button:focus-visible{outline:3px solid #f0a050;outline-offset:2px}
+.stage:fullscreen{background:var(--bg)}.stage:fullscreen canvas{height:100vh;border-radius:0}
+nav{display:flex;gap:10px;flex-wrap:wrap}
+button{flex:1;min-width:140px;border:0;border-radius:10px;min-height:48px;background:var(--btn);color:#fff;font:inherit;font-weight:650;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+#forces{background:var(--card);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.row{display:grid;grid-template-columns:40px 1fr 58px 54px;align-items:center;column-gap:10px}
+.name{font-weight:650}.bar{height:12px;border-radius:6px;background:var(--pad);overflow:hidden}.bar i{display:block;height:100%;width:0}
+.row b{text-align:right;font-variant-numeric:tabular-nums}.row small{grid-column:2/4;color:var(--sub);font-size:12px}
+.row svg{grid-column:4;width:54px;height:58px}
+.row rect{fill:var(--pad);stroke:var(--padline);stroke-width:.6}.row circle{fill:#d2552f}.row line{stroke:#c0392b;stroke-width:1.2;stroke-linecap:round}
+footer{max-width:1080px;margin:auto;padding:0 16px 16px;color:var(--sub);font-size:12px}
 </style>
+</head>
+<body>
 <main>
-<h1>Hand pose estimation</h1>
-<p id="status" role="status">장갑을 켜고 연결을 눌러주세요.</p>
-<canvas id="hand" aria-label="3D 장갑 자세"></canvas>
-<nav><button id="connect">장갑 연결</button><button id="zero" disabled>초기 자세 설정 (N)</button></nav>
+<header><h1>Tactile Glove</h1><p id="status" role="status"></p></header>
+<div class="stage"><canvas id="hand" aria-label="3D 손 자세"></canvas><canvas id="fx" aria-hidden="true"></canvas><button id="full" type="button" aria-label="전체 화면"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
+<section id="forces" aria-label="손끝 힘"></section>
+<nav><button id="connect">장갑 연결</button><button id="zero" disabled>힘 영점 (R)</button><button id="pose0" disabled>손 기준 자세 (N)</button></nav>
 </main>
-<footer style="max-width:680px;margin:auto;padding:0 22px 16px;color:#405a71;font-size:13px">Glove mesh adapted from <a href="https://sketchfab.com/3d-models/free-pack-vr-hands-rigged-b3b8309e59c748e3956531c8f57dd233">VR Hands by PolyOne Studio</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></footer>
-<script src="model.js"></script><script src="mesh.js?v=2"></script><script src="contacts.js"></script><script src="glove.js?v=3"></script>
+<script src="hand_mesh.js?v=20261204b"></script><script src="tactile_model.js?v=20261204b"></script><script src="mesh.js?v=20261204b"></script><script src="app.js?v=20261204b"></script>
+</body>
 </html>

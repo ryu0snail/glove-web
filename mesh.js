@@ -27,7 +27,7 @@ function createGloveMesh(canvas, model) {
   gl.attachShader(program,shader(gl.VERTEX_SHADER,`
     attribute vec3 position, normal;
     uniform mat3 rotation;
-    uniform vec2 scale;
+    uniform vec2 scale, shift;
     uniform vec3 color;
     varying vec3 lit;
     void main(){
@@ -35,7 +35,8 @@ function createGloveMesh(canvas, model) {
       vec3 n=normalize(rotation*normal);
       float shade=.49+.70*max(0.,dot(n,normalize(vec3(-.42,.61,.74))));
       lit=color*shade+.036*pow(max(n.z,0.),10.);
-      gl_Position=vec4(p.xy*scale,-p.z/390.,1.-p.z/390.);
+      float wc=1.-p.z/390.;
+      gl_Position=vec4((p.xy-shift*wc)*scale,-p.z/200.,wc);   // shift applied after the perspective divide
     }`));
   gl.attachShader(program,shader(gl.FRAGMENT_SHADER,`
     precision mediump float;
@@ -54,7 +55,8 @@ function createGloveMesh(canvas, model) {
     gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a,3,gl.FLOAT,false,24,offset);
   }
   const rotation=gl.getUniformLocation(program,'rotation');
-  const aspect=gl.getUniformLocation(program,'scale');
+  const aspect=gl.getUniformLocation(program,'scale'), shiftU=gl.getUniformLocation(program,'shift');
+  let fitSize=null, fitShift=[0,0];
   const color=gl.getUniformLocation(program,'color');
   gl.enable(gl.DEPTH_TEST);
   const axis=(f,i)=>model.frames[f].map(r=>r[i]);
@@ -103,29 +105,34 @@ function createGloveMesh(canvas, model) {
     }
     gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.DYNAMIC_DRAW);
   }
-  let lastPose='';
-  return (pose,attitude,w,h)=>{
+  let lastPose='', view=null;
+  const draw=(pose,attitude,w,h)=>{
     const key=JSON.stringify(pose);
     if(key!==lastPose){deform(pose); lastPose=key;}
-    const horizontal=rotate(attitude,[1,0,0]);
-    const vertical=rotate(attitude,[0,1,0]);
-    const depth=rotate(attitude,[0,0,1]);
-    let extentX=0, extentY=0;
-    for(let i=0;i<vertices.length;i+=6){
-      const x=vertices[i], y=vertices[i+1]-48, z=vertices[i+2];
-      const perspective=1-(horizontal[2]*x+vertical[2]*y+depth[2]*z)/390;
-      extentX=Math.max(extentX,Math.abs(horizontal[0]*x+vertical[0]*y+depth[0]*z)/perspective);
-      extentY=Math.max(extentY,Math.abs(horizontal[1]*x+vertical[1]*y+depth[1]*z)/perspective);
-    }
-    const margin=Math.min(20,Math.min(w,h)*.08);
-    const size=Math.min(w/205,h/235,(w/2-margin)/extentX,(h/2-margin)/extentY);
+    // auto framing: rotated hand bounding box (+ room for the force arrows) fits the view, eased so it does not jump
+    let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+    for(let v=0;v<count;v+=3){ const q=rotate(attitude,[vertices[v*6],vertices[v*6+1]-48,vertices[v*6+2]]), k=1/(1-q[2]/390);
+      x0=Math.min(x0,q[0]*k); x1=Math.max(x1,q[0]*k); y0=Math.min(y0,q[1]*k); y1=Math.max(y1,q[1]*k); }
+    const M=30, want=0.92*Math.min(w/(x1-x0+2*M),h/(y1-y0+2*M)), cxy=[(x0+x1)/2,(y0+y1)/2];
+    fitSize=fitSize===null?want:fitSize+0.08*(want-fitSize);
+    fitShift=fitShift.map((s,i)=>fitSize===want?cxy[i]:s+0.08*(cxy[i]-s));
+    const size=fitSize;
     gl.viewport(0,0,canvas.width,canvas.height);
     gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     gl.uniform2f(aspect,2*size/w,2*size/h);
-    gl.uniformMatrix3fv(rotation,false,[...horizontal,...vertical,...depth]);
+    gl.uniform2f(shiftU,fitShift[0],fitShift[1]);
+    view={attitude,sx:2*size/w,sy:2*size/h,w,h,shift:fitShift.slice()};
+    gl.uniformMatrix3fv(rotation,false,[...rotate(attitude,[1,0,0]),...rotate(attitude,[0,1,0]),...rotate(attitude,[0,0,1])]);
     gl.uniform3f(color,.15,.16,.19);
     gl.drawElements(gl.TRIANGLES,skin.triangles.length,gl.UNSIGNED_SHORT,0);
     gl.uniform3f(color,.72,.37,.19);
     gl.drawElements(gl.TRIANGLES,faces.length-skin.triangles.length,gl.UNSIGNED_SHORT,skin.triangles.length*2);
   };
+  // deformed skin vertex (hand axes, mm) and its normal, for overlays drawn on top of the mesh
+  draw.probe=v=>{ const o=v*6, n=[vertices[o+3],vertices[o+4],vertices[o+5]], l=Math.hypot(...n)||1;
+    return {p:[vertices[o],vertices[o+1],vertices[o+2]], n:n.map(x=>x/l)}; };
+  // same projection as the vertex shader -> CSS pixels [x, y, depth]
+  draw.project=p=>{ if(!view) return null; const q=rotate(view.attitude,[p[0],p[1]-48,p[2]]), wc=1-q[2]/390;
+    return [((q[0]/wc-view.shift[0])*view.sx+1)/2*view.w, (1-(q[1]/wc-view.shift[1])*view.sy)/2*view.h, q[2]]; };
+  return draw;
 }

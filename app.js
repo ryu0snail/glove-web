@@ -109,6 +109,8 @@ class RefLatch {                       // plp_live.RefLatch (shear reference)
   }
 }
 const IDLE_UT=4;
+// contact on / off: force N and field change uT (raised: a released pad kept reading ~0.6 N while the silicone recovered)
+const F_ON=1.5, F_OFF=1.2, B_ON=10, B_OFF=6;
 class Finger {
   constructor(f){ this.f=f; this.board=4-f; this.coil=[]; this.tick=0; this.da=new Float64Array(18); this.clean=[];
     this.base=null; this.latch=new RefLatch(); this.y=null; this.contact=false; this.cframes=0;
@@ -145,7 +147,17 @@ class Finger {
     const y=net([...fdb,...fdb.map((v,i)=>v-ref[i])]);
     this.y=this.y?this.y.map((v,i)=>0.65*v+0.35*y[i]):y;
     const F=Math.max(this.y[5],0);
-    const ok=F>=(this.contact?0.6:0.9)&&n>=(this.contact?4:7);
+    const ok=F>=(this.contact?F_OFF:F_ON)&&n>=(this.contact?B_OFF:B_ON);
+    if(this.contact&&!ok) this.recover=true;                // just released: what is left is silicone recovery
+    if(this.recover){
+      if(F>=F_ON+0.5&&n>=B_ON) this.recover=false;         // pressed again
+      else {
+        for(let i=0;i<18;i++) this.base[i]+=0.15*dB[i];      // zero follows the recovering pad quickly
+        if(n<IDLE_UT) this.recover=false;
+        this.contact=false; this.cframes=0; this.y=null; this.latch=new RefLatch();
+        this.out={F:0,Fu:0,Fv:0,u:this.out.u,v:this.out.v,contact:false,field:n}; return;
+      }
+    }
     this.cframes=ok?this.cframes+1:0;
     this.contact=ok&&(this.contact||this.cframes>=3);
     this.out=this.contact?{F,Fu:this.y[6],Fv:this.y[7],u:this.y[0],v:this.y[1],uz:this.y[4],contact:true,field:n}

@@ -14,7 +14,9 @@ const inverse = ([w,x,y,z])=>[w,-x,-y,-z];
 const rotate = (q,v)=>mul(mul(q,[0,...v]),inverse(q)).slice(1);
 const f32 = s => { const b=atob(s), u=new Uint8Array(b.length); for(let i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return new Float32Array(u.buffer); };
 // status line shows only the link state
-const message = () => { const t = connected ? 'Connected' : 'Disconnected'; if (ui.status.textContent !== t) ui.status.textContent = t; };
+// status line shows the link state; a short reason only when the device chooser could not open
+let why='';
+const message = () => { const t = connected ? 'Connected' : 'Disconnected'+(why?' · '+why:''); if (ui.status.textContent !== t) ui.status.textContent = t; };
 
 // ---------------------------------------------------------------- model data
 const POSE = tm.pose.map(p=>({...p, field:f32(p.field)}));
@@ -212,7 +214,12 @@ window.androidFrame=(b64)=>receive(new DataView(Uint8Array.from(atob(b64),c=>c.c
 async function connect(){
   if(window.AndroidGlove){ if(connected) window.AndroidGlove.disconnect(); else window.AndroidGlove.connect(); return; }
   if(connected){ device.gatt.disconnect(); return; }
-  if(!navigator.bluetooth){ message('이 브라우저는 Web Bluetooth를 지원하지 않습니다. 데스크톱/Android Chrome에서 여세요.'); return; }
+  why='';
+  if(!navigator.bluetooth){
+    const ios=/iPhone|iPad/.test(navigator.userAgent), inapp=/KAKAOTALK|NAVER|Instagram|FBAN|Line//i.test(navigator.userAgent);
+    why=ios?'iPhone은 Web Bluetooth 미지원 (Bluefy 앱 사용)':inapp?'앱 내 브라우저 미지원 (Chrome으로 열기)':(window.isSecureContext?'이 브라우저는 블루투스 미지원 (Chrome 사용)':'https 주소로 열기');
+    message(); return;
+  }
   const id=++session; ui.connect.disabled=true; message('장갑 검색 중…');
   try{
     device=await navigator.bluetooth.requestDevice({filters:[{services:[uuid(1)]},{name:'HandPose'},{name:'SURGlove'}], optionalServices:[uuid(1)]});
@@ -225,7 +232,7 @@ async function connect(){
     await frames.startNotifications(); await keepalive();
     connection(true,'연결됨 · 2초간 손끝을 대지 마세요 (영점)');
     heartbeat=setInterval(()=>keepalive().catch(()=>device.gatt.disconnect()),1000);
-  }catch(e){ if(device?.gatt.connected) device.gatt.disconnect(); connection(false,'연결 실패 · '+e.message); }
+  }catch(e){ if(e.name!=='NotFoundError'||!/cancel/i.test(e.message)) why=/adapter|Bluetooth.*(off|not available)/i.test(e.message)?'폰 블루투스·위치 켜기':e.name==='SecurityError'?'블루투스 권한 허용':e.message.slice(0,60); if(device?.gatt.connected) device.gatt.disconnect(); connection(false,'연결 실패 · '+e.message); }
 }
 ui.connect.onclick=connect;
 ui.full.onclick=()=>{ const st=ui.hand.parentElement;

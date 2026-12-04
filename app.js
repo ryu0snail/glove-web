@@ -206,12 +206,16 @@ function connection(state,text){
   connected=state; ui.connect.disabled=false; ui.connect.textContent=state?'연결 해제':'장갑 연결'; message(text);
   if(!state){ clearInterval(heartbeat); lastFrame=0; started=0; zeroed=false; timestamp=undefined; ui.zero.disabled=true; ui.pose0.disabled=true; }
 }
+// Android app (WebView) bridge, as in the earlier viewer: the app does the BLE link and hands frames over
+window.androidStatus=(state)=>connection(state);
+window.androidFrame=(b64)=>receive(new DataView(Uint8Array.from(atob(b64),c=>c.charCodeAt(0)).buffer));
 async function connect(){
+  if(window.AndroidGlove){ if(connected) window.AndroidGlove.disconnect(); else window.AndroidGlove.connect(); return; }
   if(connected){ device.gatt.disconnect(); return; }
   if(!navigator.bluetooth){ message('이 브라우저는 Web Bluetooth를 지원하지 않습니다. 데스크톱/Android Chrome에서 여세요.'); return; }
   const id=++session; ui.connect.disabled=true; message('장갑 검색 중…');
   try{
-    device=await navigator.bluetooth.requestDevice({filters:[{name:'HandPose'},{name:'SURGlove'}], optionalServices:[uuid(1)]});
+    device=await navigator.bluetooth.requestDevice({filters:[{services:[uuid(1)]},{name:'HandPose'},{name:'SURGlove'}], optionalServices:[uuid(1)]});
     device.addEventListener('gattserverdisconnected',()=>{ if(id===session) connection(false,'장갑 연결이 끊겼습니다.'); },{once:true});
     const server=await device.gatt.connect(), service=await server.getPrimaryService(uuid(1));
     command=await service.getCharacteristic(uuid(3));

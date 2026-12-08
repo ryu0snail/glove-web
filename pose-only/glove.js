@@ -2,7 +2,8 @@
 const model = window.gloveModel;
 const ui = Object.fromEntries(['hand','status','connect','zero'].map(id=>[id, document.getElementById(id)]));
 const uuid = n => 'a5a5000'+n+'-0c0f-4fee-9a5a-5f2e9c1e0d01';
-const windowSize = 14;
+const windowSize = 3;                              // lock-in window N = 3 frames (~31 ms at 97 fps)
+const coilHz = 32;                                 // coil frequency (Hz), sent to the firmware as one byte (1-50)
 const history = [];
 const pose = Array.from({length:5},()=>[0,0,0,0]);
 let neutral = [1,0,0,0];
@@ -144,7 +145,12 @@ async function connect() {
     frames.addEventListener('characteristicvaluechanged',ev=>{if(id===session) receive(ev.target.value);});
     await frames.startNotifications();
     await keepalive();
-    connection(true,'연결됨 · 센서 데이터 대기 중');
+    // the glove boots at 6 Hz: set the coil frequency. The firmware restarts the coil on every command, so send it
+    // only a few times after connecting, in case a write is lost.
+    const setFrequency=()=>command.writeValueWithoutResponse(Uint8Array.of(coilHz)).catch(()=>{});
+    await setFrequency();
+    [1500,3000].forEach(ms=>setTimeout(()=>{ if(id===session){ history.length=0; setFrequency(); } },ms));
+    connection(true,'연결됨 · 센서 데이터 대기 중 · 코일 '+coilHz+' Hz');
     heartbeat=setInterval(()=>keepalive().catch(()=>device.gatt.disconnect()),1000);
   } catch(error){
     session++;
